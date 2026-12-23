@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NAV tracker</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="NAV tracker">
+<meta name="theme-color" content="#ffd84a">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#f1f3f5);--mute:light-dark(#59636e,#a3adb8);--line:light-dark(#e2e6ea,#2a3138);--soft:light-dark(#f2f4f6,#1b2127);--up:light-dark(#0b7a43,#4fce8b);--down:light-dark(#c22f22,#ff8b7c);--series:light-dark(#2a78d6,#3987e5);--sun:#ffd84a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,Roboto,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border:0;background:none;border-radius:10px}
+:focus-visible{outline:3px solid var(--series);outline-offset:2px}
+.wrap{max-width:720px;margin:auto;padding:0 16px}
+.up{color:var(--up)}.down{color:var(--down)}.mute{color:var(--mute)}
+[hidden]{display:none!important}
+header{background:var(--sun);color:#101418;padding:18px 0 20px}
+header .top{display:flex;justify-content:space-between;align-items:center}
+h1{font-size:18px;margin:0}
+#refresh{background:#101418;color:#fff;padding:0 16px;font-weight:600}
+#refresh:disabled{opacity:.6}
+#big{font-size:36px;font-weight:700;line-height:1.1;margin:12px 0 4px}
+#split{display:flex;gap:2px;height:10px;margin-top:14px}
+#split i{border-radius:4px;min-width:4px}
+.bar{position:sticky;top:0;background:var(--bg);z-index:2;padding:12px 0;border-bottom:1px solid var(--line)}
+.bar .wrap{display:flex;gap:8px}
+input,select{height:46px;border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:0 12px;font-size:16px}
+input{flex:1;width:100%}select{max-width:42%}
+.note{background:var(--soft);border-radius:10px;padding:12px 14px;margin:14px 0 0}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;width:100%;text-align:left;padding:14px 0;border-bottom:1px solid var(--line);border-radius:0;align-items:center}
+.row b{font-weight:550;overflow-wrap:anywhere}
+.row .r{text-align:right;white-space:nowrap}
+.row .nav{font-weight:650;font-size:17px}
+small{font-size:13px}
+.flag{font-size:13px;font-weight:600;background:var(--sun);color:#101418;border-radius:6px;padding:1px 7px;display:inline-block;margin-top:3px}
+.ghost{border:1px solid var(--line);padding:0 16px;font-weight:600}
+.foot{padding:20px 0 40px}
+.sheet{position:fixed;inset:0;background:var(--bg);z-index:5;overflow-y:auto;padding:8px 0 40px}
+h2{font-size:23px;line-height:1.2;margin:8px 0 4px}
+.dnav{font-size:38px;font-weight:700;line-height:1.1;margin-top:16px}
+.tabs{display:flex;gap:4px;margin:18px 0 10px}
+.tabs button{flex:1;background:var(--soft);font-weight:600;font-size:14px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#chart{height:250px;position:relative;touch-action:pan-y}
+#chart svg{display:block;width:100%;height:100%}
+#chart text{fill:var(--mute);font-size:12px}
+#tip{min-height:24px;font-weight:600}
+table{width:100%;border-collapse:collapse;margin:6px 0 20px}
+td,th{padding:9px 0;border-bottom:1px solid var(--line);text-align:right}
+td:first-child,th:first-child{text-align:left}th{font-size:13px;color:var(--mute);font-weight:500}
+h3{font-size:17px;margin:24px 0 0}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+#toast{position:fixed;left:16px;right:16px;bottom:16px;max-width:688px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:6px 8px 6px 16px;display:flex;justify-content:space-between;align-items:center;z-index:9}
+#toast button{color:inherit;font-weight:700;padding:0 14px}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="top"><h1>NAV tracker</h1><button id="refresh">Refresh</button></div>
+  <div id="big">Loading NAVs</div><div id="asof">Fetching from mfapi.in</div>
+  <div id="split" aria-hidden="true"></div>
+</div></header>
+<div class="bar"><div class="wrap">
+  <input id="q" type="search" placeholder="Find a fund" aria-label="Find a fund">
+  <select id="sort" aria-label="Sort funds"><option value="down">Biggest fall</option><option value="up">Biggest rise</option><option value="name">Name A to Z</option></select>
+</div></div>
+<main class="wrap">
+  <div id="note" class="note" hidden></div>
+  <div id="list"></div>
+  <div class="foot"><button class="ghost" id="add">Add a fund</button>
+  <p class="mute"><small>Change compares each fund's latest NAV with its previous one. NAVs are published after the market closes, and gold, silver, overseas and fund-of-fund schemes often arrive a day later. Data: AMFI NAVs through mfapi.in.</small></p></div>
+</main>
+<section id="detail" class="sheet" hidden></section>
+<section id="pick" class="sheet" hidden><div class="wrap">
+  <button class="ghost" id="pickBack">Back</button><h2 id="pickTitle"></h2>
+  <p class="mute" id="pickHelp"></p>
+  <input id="pq" type="search" placeholder="Type a scheme name" aria-label="Search schemes"><div id="results"></div>
+</div></section>
+<div id="toast" role="status" hidden></div>
+<script>
+{
+// vercel.json relays /mf to api.mfapi.in. If the relay fails, the page asks mfapi.in directly.
+const API='/mf',DIRECT='https://api.mfapi.in/mf',$=i=>document.getElementById(i),DAY=864e5;
+// name | older scheme names. "Direct" and "IDCW" are read from the name; everything else is Regular, Growth.
+const START=`SBI Silver ETF FoF
+Edelweiss Gold and Silver ETF FoF
+SBI Gold Fund
+SBI Gold Fund Direct
+ICICI Prudential Small Cap Fund
+Bandhan Small Cap Fund
+ICICI Prudential Infrastructure Fund
+SBI Mid Cap Fund|SBI Magnum Midcap Fund
+HSBC Midcap Fund
+SBI Automotive Opportunities Fund
+SBI Retirement Benefit Fund Aggressive Hybrid Plan
+Franklin India Small Cap Fund|Franklin India Smaller Companies Fund
+Nippon India Growth Mid Cap Fund|Nippon India Growth Fund
+Axis Small Cap Fund
+SBI Small Cap Fund
+Nippon India Multi Cap Fund
+Edelweiss Mid Cap Fund
+SBI Focused Fund|SBI Focused Equity Fund
+HSBC Multi Cap Fund
+Navi Nifty Midcap 150 Index Fund
+Motilal Oswal Nifty MidSmall IT and Telecom Index Fund
+SBI ESG Exclusionary Strategy Fund|SBI Magnum Equity ESG Fund
+Nippon India Large Cap Fund
+SBI Quality Fund
+HDFC Mid Cap Fund|HDFC Mid-Cap Opportunities Fund
+HDFC Flexi Cap Fund
+Aditya Birla Sun Life Large Cap Fund|Aditya Birla Sun Life Frontline Equity Fund
+HDFC Flexi Cap Fund IDCW
+SBI Innovative Opportunities Fund
+ICICI Prudential Aggressive Hybrid Active FoF
+Canara Robeco Large Cap Fund|Canara Robeco Bluechip Equity Fund
+Kotak Flexi Cap Fund|Kotak Flexicap Fund
+ICICI Prudential Large Cap Fund|ICICI Prudential Bluechip Fund
+SBI Large Cap Fund|SBI Blue Chip Fund
+SBI Contra Fund
+ICICI Prudential Nifty Auto Index Fund
+ICICI Prudential Energy Opportunities Fund IDCW
+SBI MNC Fund|SBI Magnum Global Fund
+ICICI Prudential Energy Opportunities Fund
+ICICI Prudential ESG Exclusionary Strategy Fund|ICICI Prudential ESG Fund
+ICICI Prudential Value Fund|ICICI Prudential Value Discovery Fund
+SBI Aggressive Hybrid Fund|SBI Equity Hybrid Fund
+SBI Dividend Yield Fund
+HDFC Balanced Advantage Fund
+Navi Nifty 50 Index Fund
+Motilal Oswal Midcap Fund
+SBI Energy Opportunities Fund
+Aditya Birla Sun Life PSU Equity Fund
+SBI Nifty200 Momentum 30 Index Fund
+SBI Balanced Advantage Fund
+Tata Digital India Fund
+HDFC Small Cap Fund
+Parag Parikh Flexi Cap Fund
+SBI BSE PSU Bank Index Fund
+SBI Technology Opportunities Fund
+ICICI Prudential Healthcare Fund|ICICI Prudential Pharma Healthcare and Diagnostics (P.H.D) Fund
+ICICI Prudential US Bluechip Equity Fund
+Motilal Oswal Nifty India Defence Index Fund
+Canara Robeco Ultra Short Term Fund
+SBI Nifty IT Index Fund
+ICICI Prudential PSU Equity Fund
+SBI Healthcare Opportunities Fund`.split('\n').map((l,i)=>{const[n,...a]=l.split('|');return{id:'f'+i,name:n,alt:a}});
+
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+let funds=load('nav.funds',null)||START,cache=load('nav.cache',{}),busy=false,schemes=null,schemesP=null,openId=null,range='1Y',failed=0;
+const full={};
+const keep=()=>{save('nav.funds',funds);const c={};for(const f of funds)if(cache[f.code])c[f.code]=cache[f.code];cache=c;save('nav.cache',c)};
+
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const money=n=>'₹'+n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:n<100?4:2});
+const pct=n=>{const s=Math.abs(n).toFixed(2);return s==='0.00'?'0.00%':(n>0?'▲ +':'▼ −')+s+'%'};
+const cls=n=>Math.abs(n)<.005?'mute':n>0?'up':'down';
+const date=(d,y=true)=>new Date(d*DAY).toLocaleDateString('en-IN',{day:'numeric',month:'short',...(y&&{year:'numeric'}),timeZone:'UTC'});
+const today=()=>{const d=new Date();return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/DAY};
+const iso=d=>new Date(d*DAY).toISOString().slice(0,10);
+const chg=s=>s&&s.length>1?(s.at(-1)[1]/s.at(-2)[1]-1)*100:null;
+
+async function get(u){
+  for(let t=0;;t++){
+    const c=new AbortController(),k=setTimeout(()=>c.abort(),45000);
+    try{const r=await fetch(t%2?u.replace(API,DIRECT):u,{signal:c.signal});if(!r.ok)throw Error('HTTP '+r.status);return await r.json()}
+    catch(e){if(t>1)throw e;await new Promise(r=>setTimeout(r,700*(t+1)))}
+    finally{clearTimeout(k)}
+  }
+}
+const parse=j=>(j.data||[]).map(x=>{const[d,m,y]=x.date.split('-').map(Number);return[Date.UTC(y,m-1,d)/DAY,+x.nav]}).filter(x=>x[1]>0).sort((a,b)=>a[0]-b[0]);
+async function year(code){
+  const t=today();let s=[];
+  try{s=parse(await get(`${API}/${code}?startDate=${iso(t-372)}&endDate=${iso(t)}`))}catch{}
+  if(!s.length)s=parse(await get(`${API}/${code}`));
+  return s.filter(x=>x[0]>=t-372);
+}
+
+/* Matching a fund name to its AMFI scheme */
+const norm=n=>n.toLowerCase().replace(/\((formerly|erstwhile)[^)]*\)?/g,' ').replace(/p\.h\.d\.?/g,'phd').replace(/s&p/g,' ').replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ')
+  .replace(/\b(small|mid|large|flexi|multi) cap\b/g,'$1cap').replace(/\bblue chip\b/g,'bluechip').replace(/\bmid small\b/g,'midsmall').replace(/\bfunds? of funds?\b/g,'fof').replace(/\bnifty (\d+)\b/g,'nifty$1').replace(/\bopportunity\b/g,'opportunities').trim();
+const SKIP=new Set('fund plan option regular direct growth scheme the of and an a open ended payout idcw reinvestment income distribution cum capital withdrawal reg cumulative phd'.split(' '));
+const isI=n=>/\b(idcw|dividend|distribution)\b/.test(n.replace(/dividend yield/g,'')),isD=n=>/\bdirect\b/.test(n);
+const addIdx=a=>a.filter(s=>s&&s.schemeName).map(s=>{const n=norm(s.schemeName);return{code:s.schemeCode,name:s.schemeName,n,t:new Set(n.split(' ')),i:isI(n),d:isD(n)}});
+function getSchemes(){
+  return schemesP||=(async()=>{try{const a=await get(API);if(Array.isArray(a)&&a.length>5000)return schemes=addIdx(a)}catch{}schemesP=null;return null})();
+}
+const online=async q=>{try{const a=await get(`${API}/search?q=${encodeURIComponent(q)}`);return Array.isArray(a)?addIdx(a):[]}catch{return[]}};
+function rank(f,pool){
+  const best=new Map(),fn=norm(f.name),wi=isI(fn),wd=isD(fn);
+  [f.name,...(f.alt||[])].forEach((nm,k)=>{
+    const need=norm(nm).split(' ').filter(w=>!['fund','plan','the','of','and','direct','idcw','phd'].includes(w));
+    for(const s of pool){
+      if(s.i!==wi||s.d!==wd||!need.every(w=>s.t.has(w)))continue;
+      let x=0;for(const w of s.t)if(!SKIP.has(w)&&!need.includes(w))x++;
+      if(k&&x)continue;
+      const score=x+k*.3+(wi||s.t.has('growth')?0:.2);
+      if(!best.has(s.code)||best.get(s.code).score>score)best.set(s.code,{...s,score,extra:x});
+    }
+  });
+  return[...best.values()].sort((a,b)=>a.score-b.score);
+}
+async function resolve(f){
+  const all=await getSchemes();let c=all?rank(f,all):[];
+  if(!c.length)for(const n of[f.name,...(f.alt||[])]){
+    c=rank(f,await online(n.replace(/ (Direct|IDCW)$/,'').replace(/ Fund$/,'')));if(c.length)break;
+  }
+  // Skip merged or closed schemes: the right one has a recent NAV.
+  for(const s of c.slice(0,6)){
+    const d=await year(s.code).catch(()=>[]);
+    if(d.length&&d.at(-1)[0]>today()-20){f.code=s.code;f.scheme=s.name;f.check=s.extra>0;cache[s.code]=d;return true}
+  }
+  if(!all&&!c.length)throw Error('offline');
+  f.missing=true;return false;
+}
+async function refresh(only){
+  if(busy)return;busy=true;failed=0;$('refresh').disabled=true;$('refresh').textContent='Loading';
+  const q=(only||funds).slice(),n=q.length;let done=0;
+  const work=async()=>{for(let f;f=q.shift();){
+    try{if(f.code){const d=await year(f.code);if(d.length)cache[f.code]=d;else failed++}else await resolve(f)}catch{failed++}
+    $('refresh').textContent=`${++done} of ${n}`;draw();
+  }};
+  await Promise.all(Array.from({length:5},work));
+  busy=false;$('refresh').disabled=false;$('refresh').textContent='Refresh';
+  if(failed<n)save('nav.at',Date.now());
+  keep();draw();
+}
+
+function draw(){
+  const rows=funds.map(f=>{const s=cache[f.code];return{f,s,c:chg(s)}}),ok=rows.filter(r=>r.c!=null);
+  const u=ok.filter(r=>r.c>=.005).length,d=ok.filter(r=>r.c<=-.005).length,z=ok.length-u-d;
+  if(ok.length){
+    $('big').textContent=`${u} up, ${d} down`;
+    $('asof').textContent=`Latest NAV ${date(Math.max(...ok.map(r=>r.s.at(-1)[0])))}. ${ok.length} of ${funds.length} funds loaded${z?`, ${z} unchanged`:''}`;
+    $('split').replaceChildren(...[[u,'#0b7a43'],[z,'#8a7a3a'],[d,'#c22f22']].filter(x=>x[0]).map(([n,c])=>{const i=el('i');i.style.cssText=`flex:${n};background:${c}`;return i}));
+  }else if(!busy){$('big').textContent=funds.length?'No NAVs yet':'No funds yet';$('asof').textContent=funds.length?'Tap Refresh to try again':'Add a fund to begin';$('split').replaceChildren()}
+  const bad=funds.filter(f=>f.missing).length,nt=[];
+  if(!busy&&failed)nt.push(ok.length?`${failed} funds could not be updated, so any figures shown for them are the last saved ones. Tap Refresh to retry.`:'Could not reach mfapi.in. Check your connection, then tap Refresh.');
+  if(!busy&&bad)nt.push(`${bad} ${bad===1?'fund needs':'funds need'} you to choose the scheme. Tap the fund to do it.`);
+  $('note').hidden=!nt.length;$('note').textContent=nt.join(' ');
+  const q=$('q').value.toLowerCase().trim(),o=$('sort').value;
+  const show=rows.filter(r=>r.f.name.toLowerCase().includes(q));
+  show.sort((a,b)=>o==='name'?a.f.name.localeCompare(b.f.name):(a.c==null)-(b.c==null)||(o==='up'?b.c-a.c:a.c-b.c));
+  const newest=ok.length?Math.max(...ok.map(r=>r.s.at(-1)[0])):0;
+  $('list').replaceChildren(...show.map(({f,s,c})=>{
+    const b=el('button','row'),l=el('span'),r=el('span','r');b.dataset.id=f.id;
+    l.append(el('b','',f.name));
+    if(f.missing||f.check)l.append(el('br'),el('span','flag',f.missing?'Choose scheme':'Check match'));
+    if(s?.length){
+      const last=s.at(-1);
+      if(last[0]<newest)l.append(el('br'),el('small','mute','NAV of '+date(last[0],false)));
+      r.append(el('span','nav',money(last[1])),el('br'),el('span',c==null?'mute':cls(c),c==null?'New':pct(c)));
+    }else r.append(el('span','mute',busy&&!f.missing?'Loading':'No NAV'));
+    b.append(l,r);return b;
+  }));
+  if(!show.length&&q)$('list').append(el('p','mute','No fund in your list matches that.'));
+}
+
+/* Fund screen */
+const byId=id=>funds.find(f=>f.id===id);
+async function open(id){
+  openId=id;const f=byId(id);
+  if(!f.code){pick(f);return}
+  const D=$('detail'),w=el('div','wrap');D.replaceChildren(w);D.hidden=false;D.scrollTop=0;document.body.style.overflow='hidden';
+  const back=el('button','ghost','Back');back.onclick=close;
+  w.append(back,el('h2','',f.name),el('small','mute',`${f.scheme} (AMFI code ${f.code})`));
+  const s=cache[f.code];
+  if(s?.length){
+    const l=s.at(-1),c=chg(s);w.append(el('div','dnav',money(l[1])));
+    if(c!=null){const p=el('div',cls(c),`${pct(c)} (${l[1]<s.at(-2)[1]?'−':'+'}${money(Math.abs(l[1]-s.at(-2)[1]))})`);p.style.fontWeight=600;w.append(p)}
+    w.append(el('small','mute','NAV of '+date(l[0])));
+  }
+  const tabs=el('div','tabs');for(const r of['1M','6M','1Y','3Y','5Y','All']){const b=el('button','',r);b.dataset.r=r;b.onclick=()=>{range=r;chart(f)};tabs.append(b)}
+  const tip=el('div'),ch=el('div');tip.id='tip';ch.id='chart';w.append(tabs,tip,ch);
+  if(s?.length){
+    const t=el('table'),h=el('tr');h.append(el('th','','Date'),el('th','','NAV'),el('th','','Change'));t.append(h);
+    for(let i=s.length-1;i>Math.max(0,s.length-11);i--){const r=el('tr'),c=(s[i][1]/s[i-1][1]-1)*100;r.append(el('td','',date(s[i][0])),el('td','',money(s[i][1])),el('td',cls(c),pct(c)));t.append(r)}
+    w.append(el('h3','','Recent NAVs'),t);
+  }
+  const a=el('div','acts'),x=el('button','ghost','Change scheme'),y=el('button','ghost','Remove fund');
+  x.onclick=()=>pick(f);y.onclick=()=>{const i=funds.indexOf(f);funds.splice(i,1);save('nav.funds',funds);close();draw();toast('Removed '+f.name,()=>{funds.splice(i,0,f);keep();draw()})};
+  a.append(x,y);w.append(a);
+  chart(f);
+}
+async function chart(f){
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.r===range));
+  const box=$('chart'),tip=$('tip'),r0=range,days={'1M':31,'6M':183,'1Y':366,'3Y':1096,'5Y':1827,All:1e6}[range];
+  let s=cache[f.code]||[];
+  if(days>366){
+    if(!full[f.code]){box.replaceChildren();tip.textContent='Loading history';
+      try{full[f.code]=parse(await get(`${API}/${f.code}`))}catch{if(openId===f.id&&range===r0)tip.textContent='Could not load the longer history. Try again.';return}
+      if(openId!==f.id||range!==r0||!box.isConnected)return}
+    s=full[f.code];
+  }
+  if(!s.length){tip.textContent='No history to show';return}
+  const end=s.at(-1)[0];s=s.filter(x=>x[0]>=end-days);
+  if(s.length<2){box.replaceChildren();tip.textContent='Not enough history yet';return}
+  const W=box.clientWidth,H=250,L=2,R=W-54,T=10,B=H-26,vs=s.map(x=>x[1]);
+  let lo=Math.min(...vs),hi=Math.max(...vs);const pad=(hi-lo)*.06||hi*.01;lo-=pad;hi+=pad;
+  const X=d=>L+(d-s[0][0])/(end-s[0][0])*(R-L),Y=v=>B-(v-lo)/(hi-lo)*(B-T);
+  const step=Math.max(1,Math.floor(s.length/600)),pts=s.filter((_,i)=>i%step===0||i===s.length-1);
+  const raw=(hi-lo)/4,p=10**Math.floor(Math.log10(raw)),st=[1,2,5,10].map(m=>m*p).find(m=>m>=raw),dec=Math.max(0,-Math.floor(Math.log10(st)));
+  let g='';for(let v=Math.ceil(lo/st)*st;v<hi;v+=st)g+=`<line x1="${L}" x2="${R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${R+8}" y="${Y(v)+4}">${v.toLocaleString('en-IN',{minimumFractionDigits:dec,maximumFractionDigits:dec})}</text>`;
+  const long=days>366;
+  [0,.5,1].forEach((k,i)=>{const d=Math.round(s[0][0]+k*(end-s[0][0]));g+=`<text x="${X(d)}" y="${H-6}" text-anchor="${['start','middle','end'][i]}">${long?new Date(d*DAY).toLocaleDateString('en-IN',{month:'short',year:'numeric',timeZone:'UTC'}):date(d,false)}</text>`});
+  box.innerHTML=`<svg role="img" aria-label="NAV history" viewBox="0 0 ${W} ${H}">${g}<path d="M${pts.map(x=>X(x[0]).toFixed(1)+' '+Y(x[1]).toFixed(1)).join('L')}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round"/><line id="cx" y1="${T}" y2="${B}" stroke="var(--mute)" visibility="hidden"/><circle id="cd" r="5" fill="var(--series)" stroke="var(--bg)" stroke-width="2" cx="${X(end)}" cy="${Y(s.at(-1)[1])}"/></svg>`;
+  const rest=()=>{const c=(s.at(-1)[1]/s[0][1]-1)*100,e=el('span',cls(c),pct(c));tip.replaceChildren(e,` since ${date(s[0][0])}`);$('cx').setAttribute('visibility','hidden');$('cd').setAttribute('cx',X(end));$('cd').setAttribute('cy',Y(s.at(-1)[1]))};
+  const move=e=>{const d=s[0][0]+(e.clientX-box.getBoundingClientRect().left-L)/(R-L)*(end-s[0][0]);let a=0,b=s.length-1;while(b-a>1){const m=a+b>>1;s[m][0]<d?a=m:b=m}const x=d-s[a][0]<s[b][0]-d?s[a]:s[b];
+    tip.textContent=`${money(x[1])} on ${date(x[0])}`;const c=$('cx');c.setAttribute('x1',X(x[0]));c.setAttribute('x2',X(x[0]));c.setAttribute('visibility','visible');$('cd').setAttribute('cx',X(x[0]));$('cd').setAttribute('cy',Y(x[1]))};
+  box.onpointermove=box.onpointerdown=move;box.onpointerleave=box.onpointercancel=rest;rest();
+}
+function close(){$('detail').hidden=$('pick').hidden=true;openId=null;document.body.style.overflow=''}
+
+/* Choose a scheme */
+let target=null,seq=0;
+function pick(f){
+  target=f;$('pick').hidden=false;$('pick').scrollTop=0;document.body.style.overflow='hidden';
+  $('pickTitle').textContent=f?f.name:'Add a fund';
+  $('pickHelp').textContent=f?'Choose the exact scheme you hold.':'Search all Indian mutual fund schemes.';
+  $('pq').value=f?f.name.replace(/ (Direct|IDCW)$/,''):'';find();
+}
+async function find(){
+  const me=++seq,q=norm($('pq').value).split(' ').filter(w=>w&&w!=='fund'),R=$('results');
+  if(!q.length){R.replaceChildren();return}
+  R.replaceChildren(el('p','mute','Searching'));
+  const pool=await getSchemes()||await online($('pq').value);if(me!==seq)return;
+  const hit=pool.filter(s=>q.every(w=>s.n.includes(w))).sort((a,b)=>a.name.length-b.name.length).slice(0,60);
+  R.replaceChildren(...hit.map(s=>{const b=el('button','row'),l=el('span');l.append(el('b','',s.name),el('br'),el('small','mute','AMFI code '+s.code));b.append(l);b.onclick=()=>choose(s);return b}));
+  if(!hit.length)R.append(el('p','mute','No scheme found. Try fewer words, such as the fund house and one word of the name.'));
+}
+async function choose(s){
+  let f=target;
+  if(!f){f={id:'u'+Date.now(),name:s.name};funds.push(f)}
+  Object.assign(f,{code:s.code,scheme:s.name,check:false,missing:false});keep();close();draw();
+  try{const d=await year(s.code);if(d.length)cache[s.code]=d;else toast('That scheme has no NAV in the past year. It may be closed.')}catch{toast('Could not load its NAV. Tap Refresh to retry.')}
+  keep();draw();
+}
+let tt;function toast(m,undo){const t=$('toast');t.replaceChildren(el('span','',m));if(undo){const b=el('button','','Undo');b.onclick=()=>{undo();t.hidden=true};t.append(b)}t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,6000)}
+
+$('list').onclick=e=>{const b=e.target.closest('.row');if(b)go(()=>open(b.dataset.id))};
+// The phone's Back button closes a fund instead of leaving the page.
+const go=fn=>{try{history.pushState({s:1},'')}catch{}fn()};
+addEventListener('popstate',close);
+$('refresh').onclick=()=>refresh();$('q').oninput=draw;$('sort').onchange=()=>{save('nav.sort',$('sort').value);draw()};
+$('add').onclick=()=>go(()=>pick(null));
+$('pickBack').onclick=()=>{if($('detail').hidden)close();else $('pick').hidden=true};
+let pt;$('pq').oninput=()=>{clearTimeout(pt);pt=setTimeout(find,250)};
+addEventListener('resize',()=>{const f=openId&&byId(openId);if(f?.code&&!$('detail').hidden&&$('chart'))chart(f)});
+$('sort').value=load('nav.sort','down');
+draw();
+if(Date.now()-load('nav.at',0)>18e5||funds.some(f=>!cache[f.code]))refresh();
+}
+</script>
+</body>
+</html>
